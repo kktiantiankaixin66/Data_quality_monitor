@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数据质量监控平台</title>
+    
+    <!-- 引入ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+    <!-- 引入Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- 自定义样式 -->
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f7fa;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .header {
+            background-color: #343a40;
+            color: white;
+            padding: 15px 0;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .dashboard-container {
+            padding: 20px;
+        }
+        
+        .card {
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+        
+        .card-header {
+            background-color: #ffffff;
+            border-bottom: 1px solid #e9ecef;
+            font-weight: 600;
+            font-size: 16px;
+        }
+        
+        .chart-container {
+            height: 400px;
+            width: 100%;
+            margin: 10px 0;
+        }
+        
+        .status-card {
+            text-align: center;
+            padding: 20px;
+            border-radius: 8px;
+            color: white;
+            margin-bottom: 20px;
+        }
+        
+        .status-passed {
+            background-color: #28a745;
+        }
+        
+        .status-warning {
+            background-color: #ffc107;
+            color: #212529;
+        }
+        
+        .status-failed {
+            background-color: #dc3545;
+        }
+        
+        .status-total {
+            background-color: #17a2b8;
+        }
+        
+        .status-number {
+            font-size: 36px;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+        
+        .status-label {
+            font-size: 14px;
+        }
+        
+        .refresh-btn {
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <!-- 头部导航 -->
+    <div class="header">
+        <div class="container">
+            <h1 class="mb-0">数据质量监控平台</h1>
+            <p class="text-muted mb-0">实时监控数据质量，确保数据准确性、完整性和一致性</p>
+        </div>
+    </div>
+    
+    <!-- 仪表盘内容 -->
+    <div class="dashboard-container container">
+        <!-- 刷新按钮 -->
+        <button id="refreshBtn" class="btn btn-primary refresh-btn">
+            <i class="bi bi-arrow-clockwise"></i> 刷新数据
+        </button>
+        
+        <!-- 状态卡片 -->
+        <div class="row" id="statusCards">
+            <!-- 动态生成状态卡片 -->
+        </div>
+        
+        <!-- 数据质量概览图表 -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">数据质量分布</div>
+                    <div class="card-body">
+                        <div id="qualityDistributionChart" class="chart-container"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">平均成功率趋势</div>
+                    <div class="card-body">
+                        <div id="successRateTrendChart" class="chart-container"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 规则执行状态图表 -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">规则执行状态</div>
+                    <div class="card-body">
+                        <div id="ruleExecutionChart" class="chart-container"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 数据质量检查结果表格 -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">最新检查结果</div>
+                    <div class="card-body">
+                        <table class="table table-striped table-hover">
+                            <thead>
+                                <tr>
+                                    <th>检查时间</th>
+                                    <th>规则名称</th>
+                                    <th>规则类型</th>
+                                    <th>状态</th>
+                                    <th>总记录数</th>
+                                    <th>通过记录数</th>
+                                    <th>失败记录数</th>
+                                    <th>成功率</th>
+                                </tr>
+                            </thead>
+                            <tbody id="checkResultsTable">
+                                <!-- 动态生成表格内容 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // API基础URL
+        const API_BASE_URL = 'http://localhost:5000/api';
+        
+        // 图表实例
+        let qualityDistributionChart, successRateTrendChart, ruleExecutionChart;
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化图表
+            initCharts();
+            
+            // 加载数据
+            loadDashboardData();
+            
+            // 绑定刷新按钮事件
+            document.getElementById('refreshBtn').addEventListener('click', loadDashboardData);
+            
+            // 定时刷新数据（每5分钟）
+            setInterval(loadDashboardData, 5 * 60 * 1000);
+        });
+        
+        // 初始化图表
+        function initCharts() {
+            // 数据质量分布图表
+            qualityDistributionChart = echarts.init(document.getElementById('qualityDistributionChart'));
+            qualityDistributionChart.setOption({
+                tooltip: {
+                    trigger: 'item'
+                },
+                legend: {
+                    orient: 'vertical',
+                    left: 10,
+                    data: ['通过', '警告', '失败']
+                },
+                color: ['#28a745', '#ffc107', '#dc3545'],
+                series: [
+                    {
+                        name: '数据质量分布',
+                        type: 'pie',
+                        radius: '50%',
+                        center: ['50%', '60%'],
+                        data: [
+                            {value: 0, name: '通过'},
+                            {value: 0, name: '警告'},
+                            {value: 0, name: '失败'}
+                        ],
+                        emphasis: {
+                            itemStyle: {
+                                shadowBlur: 10,
+                                shadowOffsetX: 0,
+                                shadowColor: 'rgba(0, 0, 0, 0.5)'
+                            }
+                        }
+                    }
+                ]
+            });
+            
+            // 成功率趋势图表
+            successRateTrendChart = echarts.init(document.getElementById('successRateTrendChart'));
+            successRateTrendChart.setOption({
+                tooltip: {
+                    trigger: 'axis'
+                },
+                xAxis: {
+                    type: 'category',
+                    data: []
+                },
+                yAxis: {
+                    type: 'value',
+                    min: 0,
+                    max: 100,
+                    name: '成功率(%)'
+                },
+                series: [
+                    {
+                        data: [],
+                        type: 'line',
+                        smooth: true,
+                        itemStyle: {
+                            color: '#17a2b8'
+                        },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                {offset: 0, color: 'rgba(23, 162, 184, 0.8)'},
+                                {offset: 1, color: 'rgba(23, 162, 184, 0.1)'}
+                            ])
+                        }
+                    }
+                ]
+            });
+            
+            // 规则执行状态图表
+            ruleExecutionChart = echarts.init(document.getElementById('ruleExecutionChart'));
+            ruleExecutionChart.setOption({
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: {
+                        type: 'shadow'
+                    }
+                },
+                legend: {
+                    data: ['通过', '警告', '失败']
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'value',
+                    name: '记录数'
+                },
+                yAxis: {
+                    type: 'category',
+                    data: []
+                },
+                series: [
+                    {
+                        name: '通过',
+                        type: 'bar',
+                        stack: 'total',
+                        emphasis: {
+                            focus: 'series'
+                        },
+                        data: [],
+                        itemStyle: {
+                            color: '#28a745'
+                        }
+                    },
+                    {
+                        name: '警告',
+                        type: 'bar',
+                        stack: 'total',
+                        emphasis: {
+                            focus: 'series'
+                        },
+                        data: [],
+                        itemStyle: {
+                            color: '#ffc107'
+                        }
+                    },
+                    {
+                        name: '失败',
+                        type: 'bar',
+                        stack: 'total',
+                        emphasis: {
+                            focus: 'series'
+                        },
+                        data: [],
+                        itemStyle: {
+                            color: '#dc3545'
+                        }
+                    }
+                ]
+            });
+        }
+        
+        // 加载仪表盘数据
+        function loadDashboardData() {
+            console.log('开始加载仪表盘数据...');
+            
+            // 加载状态汇总数据
+            fetch(`${API_BASE_URL}/check_results/summary`)
+                .then(response => response.json())
+                .then(data => {
+                    console.log('状态汇总数据:', data);
+                    renderStatusCards(data);
+                    updateQualityDistributionChart(data);
+                })
+                .catch(error => console.error('加载状态汇总数据失败:', error));
+            
+            // 加载检查结果数据
+            fetch(`${API_BASE_URL}/check_results?page=1&per_page=10`)
+                .then(response => response.json())
+                .then(data => {
+                    console.log('检查结果数据:', data);
+                    renderCheckResultsTable(data.results);
+                    updateSuccessRateTrendChart(data.results);
+                })
+                .catch(error => console.error('加载检查结果数据失败:', error));
+            
+            // 加载质量规则数据
+            fetch(`${API_BASE_URL}/quality_rules`)
+                .then(response => response.json())
+                .then(data => {
+                    console.log('质量规则数据:', data);
+                    // 可以在这里添加规则相关的图表
+                })
+                .catch(error => console.error('加载质量规则数据失败:', error));
+        }
+        
+        // 渲染状态卡片
+        function renderStatusCards(data) {
+            const container = document.getElementById('statusCards');
+            
+            container.innerHTML = `
+                <div class="col-md-3">
+                    <div class="status-card status-total">
+                        <div class="status-number">${data.total_checks}</div>
+                        <div class="status-label">总检查次数</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="status-card status-passed">
+                        <div class="status-number">${data.status_summary.passed}</div>
+                        <div class="status-label">通过</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="status-card status-warning">
+                        <div class="status-number">${data.status_summary.warning}</div>
+                        <div class="status-label">警告</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="status-card status-failed">
+                        <div class="status-number">${data.status_summary.failed}</div>
+                        <div class="status-label">失败</div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // 更新数据质量分布图表
+        function updateQualityDistributionChart(data) {
+            qualityDistributionChart.setOption({
+                series: [
+                    {
+                        data: [
+                            {value: data.status_summary.passed, name: '通过'},
+                            {value: data.status_summary.warning, name: '警告'},
+                            {value: data.status_summary.failed, name: '失败'}
+                        ]
+                    }
+                ]
+            });
+        }
+        
+        // 更新成功率趋势图表
+        function updateSuccessRateTrendChart(results) {
+            // 按检查时间排序
+            results.sort((a, b) => new Date(a.checked_at) - new Date(b.checked_at));
+            
+            // 提取数据
+            const times = results.map(r => r.checked_at.split(' ')[1]); // 只显示时间部分
+            const successRates = results.map(r => r.success_rate);
+            
+            successRateTrendChart.setOption({
+                xAxis: {
+                    data: times
+                },
+                series: [
+                    {
+                        data: successRates
+                    }
+                ]
+            });
+        }
+        
+        // 渲染检查结果表格
+        function renderCheckResultsTable(results) {
+            const tbody = document.getElementById('checkResultsTable');
+            
+            tbody.innerHTML = results.map(result => {
+                // 获取规则信息（简化版，实际应该从API获取完整规则信息）
+                const ruleName = result.rule_id ? `规则${result.rule_id}` : '未知规则';
+                const ruleType = result.details?.rule_type || '未知类型';
+                
+                // 根据状态获取样式类
+                let statusClass = 'badge bg-success';
+                if (result.status === 'warning') {
+                    statusClass = 'badge bg-warning text-dark';
+                } else if (result.status === 'failed') {
+                    statusClass = 'badge bg-danger';
+                }
+                
+                return `
+                    <tr>
+                        <td>${result.checked_at}</td>
+                        <td>${ruleName}</td>
+                        <td>${ruleType}</td>
+                        <td><span class="${statusClass}">${result.status === 'passed' ? '通过' : result.status === 'warning' ? '警告' : '失败'}</span></td>
+                        <td>${result.total_records}</td>
+                        <td>${result.passed_records}</td>
+                        <td>${result.failed_records}</td>
+                        <td>${result.success_rate}%</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        // 响应式处理
+        window.addEventListener('resize', function() {
+            qualityDistributionChart.resize();
+            successRateTrendChart.resize();
+            ruleExecutionChart.resize();
+        });
+    </script>
+</body>
+</html>

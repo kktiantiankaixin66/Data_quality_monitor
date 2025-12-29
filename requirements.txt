@@ -1,0 +1,29 @@
+# 数据质量监控平台依赖包
+
+# Web框架
+Flask==2.3.2
+Flask-Cors==4.0.0
+
+# 数据库连接
+PyMySQL==1.1.0
+SQLAlchemy==2.0.20
+
+# 数据处理
+pandas==2.0.3
+numpy==1.25.2
+
+# Airflow
+apache-airflow==2.7.0
+
+# 可视化
+pyecharts==2.0.3
+
+# 配置文件处理
+configparser==5.3.0
+
+# 日志
+logging==0.5.1.2
+
+# 工具库
+requests==2.31.0
+python-dateutil==2.8.2
